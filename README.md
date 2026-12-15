@@ -126,6 +126,10 @@ The repository contains the Go source and `go.mod`. Go normally stores downloade
 
 Push a `v*` tag to build and publish the installers, binaries, and checksums after the Linux, macOS, and Windows CI jobs pass.
 
+## Contributors
+
+- [@aldrinmoses7910-debug](https://github.com/aldrinmoses7910-debug) — Windows background-login handoff from legacy scheduled tasks.
+
 ## License
 
 MIT
