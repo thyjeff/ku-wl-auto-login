@@ -81,7 +81,24 @@ If your copy predates `kuwl update`, rerun the installer for your platform once.
 
 ### Migrating from the Windows PowerShell script
 
-Open **Command Prompt as administrator** under the Windows account that installed the old version. Paste this once while you have internet access.
+Open **Windows PowerShell as administrator** under the Windows account that installed the old version. Paste this block while you have internet access. It works in Windows PowerShell 5.1.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $previousTls = [Net.ServicePointManager]::SecurityProtocol
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = $previousTls -bor [Net.SecurityProtocolType]::Tls12
+        $url = 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1'
+        $installer = (Invoke-WebRequest -UseBasicParsing -Uri $url).Content
+        & ([scriptblock]::Create($installer)) -MigrateLegacy
+    } finally {
+        [Net.ServicePointManager]::SecurityProtocol = $previousTls
+    }
+}
+```
+
+If you opened **Command Prompt** as administrator, use this version instead.
 
 ```bat
 powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content)) -MigrateLegacy" && set "PATH=%LOCALAPPDATA%\KUWL\bin;%PATH%"
