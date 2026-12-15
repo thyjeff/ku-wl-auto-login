@@ -53,6 +53,8 @@ The installer adds `kuwl.exe` to your user PATH. If you already use the old Powe
 | `kuwl update` | Verify and install the latest executable |
 | `kuwl usage [YYYY-MM-DD]` | Show measured downloads, uploads, and total for today or a past date |
 
+![KU-WL account settings on Windows with the Seraph ID redacted](docs/images/accounts-windows.png)
+
 Use **Show saved password** in the primary or backup tab to reveal that account’s password. The settings page is accessible only on your computer and closes after ten minutes or when you press **Ctrl+C**. Passwords are saved in the desktop Secret Service keyring on Linux, the login Keychain on macOS, and Windows Credential Manager on Windows. Without saved credentials, `kuwl watch` can prompt for a password and keep it in memory.
 
 The app checks for KU-WL before submitting credentials and verifies HTTPS for `seraph.karunya.edu:1003`. If Windows blocks reading the Wi-Fi name, check **Settings → Privacy & security → Location** for desktop app access.
