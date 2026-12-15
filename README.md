@@ -38,7 +38,7 @@ The installer adds `kuwl.exe` to your user PATH. If you already use the old Powe
 
 1. Run `kuwl setup` if you still need to add your primary account.
 2. Join **KU-WL** in Wi-Fi settings. Run `kuwl status` to check portal detection or `kuwl login` to sign in once.
-3. Run `kuwl enable` to watch for KU-WL in the background now and at your next desktop login. On Linux this uses a systemd user service, on macOS a LaunchAgent, and on Windows a per-user scheduled task. Use `kuwl watch` to keep it in the current terminal. On macOS, background output goes to `~/Library/Logs/kuwl/watch.log`.
+3. Run `kuwl enable` to watch for KU-WL in the background now and at your next desktop login. On Linux this uses a systemd user service, on macOS a LaunchAgent, and on Windows a per-user scheduled task. On Windows, `kuwl enable` also removes the old `KU-WL-AutoLogin` scheduled tasks if they are still present, so the new watcher takes over automatically. Use `kuwl watch` to keep it in the current terminal. On macOS, background output goes to `~/Library/Logs/kuwl/watch.log`.
 
 | Command | What it does |
 | --- | --- |

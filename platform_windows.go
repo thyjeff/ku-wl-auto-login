@@ -150,41 +150,59 @@ func encodePowerShell(script string) string {
 	return base64.StdEncoding.EncodeToString(data)
 }
 
-func userService(enable bool) error {
-	system, err := windows.GetSystemDirectory()
-	if err != nil {
-		return err
-	}
-	script := `
+const userServiceHeader = `
 $ErrorActionPreference = 'Stop'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $name = "KUWL-$sid"
 $existing = Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
 `
-	exe := ""
-	payload := ""
-	if enable {
-		cred, err := savedLogin()
-		if err != nil {
-			return err
-		}
-		if cred == nil {
-			return errors.New("run kuwl setup first")
-		}
-		exe, err = os.Executable()
-		if err != nil {
-			return err
-		}
-		quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-		logPath, err := configPath()
-		if err != nil {
-			return err
-		}
-		payload = encodePowerShell("& " + quote(exe) + " --watch --non-interactive *> " + quote(filepath.Join(filepath.Dir(logPath), "watch.log")))
-		script += `
-$legacy = Get-ScheduledTask -TaskName @('KU-WL-AutoLogin','KU-WL-AutoLogin-WiFiEvent') -TaskPath '\' -ErrorAction SilentlyContinue |
-    Where-Object { $_.State -ne 'Disabled' }
-if ($legacy) { throw 'Uninstall or disable the old KU-WL PowerShell scheduled tasks before enabling this watcher.' }
+
+// userServiceScript builds the PowerShell passed to -EncodedCommand. Keeping
+// it separate from userService makes the scheduled-task handoff testable.
+func userServiceScript(enable bool) string {
+	script := userServiceHeader
+	if !enable {
+		return script + `
+if ($existing) {
+    if ($existing.State -eq 'Running') { Stop-ScheduledTask -InputObject $existing }
+    Unregister-ScheduledTask -InputObject $existing -Confirm:$false
+}
+Write-Output 'KU-WL background login disabled.'
+`
+	}
+	return script + `
+# Take over from the old PowerShell watcher instead of refusing to enable.
+# Two watchers would create duplicate FortiGate sessions and fight over the
+# captive portal, so remove the legacy tasks after checking their owner.
+$legacy = @(Get-ScheduledTask -TaskName @('KU-WL-AutoLogin','KU-WL-AutoLogin-WiFiEvent') -TaskPath '\' -ErrorAction SilentlyContinue)
+foreach ($task in $legacy) {
+    if (-not $task) { continue }
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $owner = $task.Principal.UserId
+    if ($owner -and $owner -ne $sid -and $owner -ne $identity.Name -and $owner -ne $env:USERNAME) {
+        try { $owner = ([Security.Principal.NTAccount]$owner).Translate([Security.Principal.SecurityIdentifier]).Value } catch {}
+        if ($owner -ne $sid) { throw "Legacy task $($task.TaskName) belongs to another Windows user. Remove it manually before enabling this watcher." }
+    }
+    if (-not $owner) {
+        $action = (($task.Actions | ForEach-Object { $_.Execute; $_.Arguments }) -join ' ')
+        $profilePath = (Join-Path $env:USERPROFILE '.ku-wl-autologin') + '\'
+        $legacyCopy = Join-Path $env:USERPROFILE 'ku-wl-auto-login.ps1'
+        if ($action.IndexOf($profilePath, [StringComparison]::OrdinalIgnoreCase) -lt 0 -and
+            $action.IndexOf($legacyCopy, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "Could not verify ownership of legacy task $($task.TaskName). Remove it manually before enabling this watcher."
+        }
+    }
+    if ($task.State -in @('Running','Queued')) { Stop-ScheduledTask -InputObject $task -ErrorAction SilentlyContinue }
+    Disable-ScheduledTask -InputObject $task | Out-Null
+    try {
+        Unregister-ScheduledTask -InputObject $task -Confirm:$false
+        Write-Output "Removed legacy task $($task.TaskName)."
+    } catch {
+        # Disabled is enough to stop the old watcher; leave removal to the
+        # user instead of blocking the new watcher on permissions.
+        Write-Warning "Could not remove legacy task $($task.TaskName); it is disabled."
+    }
+}
 if ($existing -and $existing.State -eq 'Running') { Stop-ScheduledTask -InputObject $existing }
 $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + $env:KUWL_TASK_COMMAND)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $sid
@@ -194,16 +212,34 @@ Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Trigger $t
 Start-ScheduledTask -TaskName $name -TaskPath '\'
 Write-Output 'KU-WL background login enabled.'
 `
-	} else {
-		script += `
-if ($existing) {
-    if ($existing.State -eq 'Running') { Stop-ScheduledTask -InputObject $existing }
-    Unregister-ScheduledTask -InputObject $existing -Confirm:$false
 }
-Write-Output 'KU-WL background login disabled.'
-`
+
+func userService(enable bool) error {
+	system, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
 	}
-	cmd := exec.Command(filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePowerShell(script))
+	payload := ""
+	if enable {
+		cred, err := savedLogin()
+		if err != nil {
+			return err
+		}
+		if cred == nil {
+			return errors.New("run kuwl setup first")
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+		logPath, err := configPath()
+		if err != nil {
+			return err
+		}
+		payload = encodePowerShell("& " + quote(exe) + " --watch --non-interactive *> " + quote(filepath.Join(filepath.Dir(logPath), "watch.log")))
+	}
+	cmd := exec.Command(filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePowerShell(userServiceScript(enable)))
 	cmd.Env = append(os.Environ(), "KUWL_TASK_COMMAND="+payload)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
