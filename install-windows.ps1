@@ -6,6 +6,20 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($MigrateLegacy -and $NoSetup) { throw 'Legacy migration requires account setup.' }
 
+function Get-Sha256($Path) {
+    $hasher = [Security.Cryptography.SHA256]::Create()
+    try {
+        $file = [IO.File]::OpenRead($Path)
+        try {
+            return [BitConverter]::ToString($hasher.ComputeHash($file)).Replace('-', '')
+        } finally {
+            $file.Dispose()
+        }
+    } finally {
+        $hasher.Dispose()
+    }
+}
+
 function Get-PlainItem($Path) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -105,12 +119,12 @@ try {
     }
     $pattern = '^([0-9a-fA-F]{64})  ' + [regex]::Escape($asset) + '$'
     $expected = @(Select-String -LiteralPath $manifest -Pattern $pattern)
-    $downloadHash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash
+    $downloadHash = (Get-Sha256 $download)
     if ($expected.Count -ne 1 -or $downloadHash -ne $expected[0].Matches[0].Groups[1].Value) {
         throw "Checksum verification failed for $asset."
     }
     if (Test-Path -LiteralPath $destination) {
-        if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ne $downloadHash) {
+        if ((Get-Sha256 $destination) -ne $downloadHash) {
             if ($existingWatcher -and $existingWatcher.State -eq 'Running') {
                 Stop-ScheduledTask -InputObject $existingWatcher
                 $resumeWatcher = $true
