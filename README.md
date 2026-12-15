@@ -2,6 +2,8 @@
 
 Automatically sign in to Karunya’s **KU-WL** Wi-Fi captive portal with your Seraph account. Standalone builds are available for x64 and ARM64 on Linux, macOS, and Windows.
 
+**Upgrading from the old Windows script?** If Command Prompt does not recognize `kuwl`, start with the [one-time Windows migration command](#migrating-from-the-windows-powershell-script). Use `kuwl update` for later standalone releases. See [v1.1.0](https://github.com/thyjeff/ku-wl-auto-login/releases/tag/v1.1.0) for downloads and release notes.
+
 ## Install
 
 Run the command for your operating system while you have internet access. The installer verifies the release checksum and opens account setup on a fresh install.
@@ -97,6 +99,8 @@ Go 1.26 or later is required for developers. End users can download the executab
 CGO_ENABLED=0 go build -trimpath -o kuwl .
 go test ./...
 ```
+
+The repository contains the Go source and `go.mod`. Go normally stores downloaded dependencies under `GOPATH/pkg/mod`, with `~/go` as the usual default on Linux. Use `go env GOPATH GOMODCACHE` to see where your copy stores them. Keep that cache outside the Git checkout, such as in a sibling `.go` folder in your workspace.
 
 Push a `v*` tag to build and publish the installers, binaries, and checksums after the Linux, macOS, and Windows CI jobs pass.
 
