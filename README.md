@@ -18,7 +18,7 @@ installer=$(curl --disable -fsSL --proto '=https' --proto-redir '=https' https:/
 installer=$(curl --disable -fsSL --proto '=https' --proto-redir '=https' https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-macos.sh) && sh -c "$installer" && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-The Linux and macOS installers place `kuwl` in `~/.local/bin`. If a new terminal cannot find it, use `~/.local/bin/kuwl` or add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. macOS release binaries use ad hoc signing. If macOS hides the Wi-Fi name, check **System Settings → Privacy & Security → Location Services** and try `kuwl status` again. Automatic sign-in requires a readable KU-WL network name.
+The Linux and macOS installers place `kuwl` in `~/.local/bin`. If a new terminal cannot find it, use `~/.local/bin/kuwl` or add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. macOS release binaries use ad hoc signing. If macOS hides the Wi-Fi name, check **System Settings → Privacy & Security → Location Services** and try `kuwl status` again. Automatic sign-in requires a readable KU-WL network name. A newer macOS release may still hide it from the LaunchAgent even when your terminal can read it. In that case use `kuwl watch` from a terminal that can read it. If `kuwl status` still reports a hidden Wi-Fi name, use the campus sign-in page in your browser.
 
 ### Windows
 
