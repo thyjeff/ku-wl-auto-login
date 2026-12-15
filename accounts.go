@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/zalando/go-keyring"
@@ -56,18 +57,22 @@ func saveConfig(c config) error {
 	if err != nil {
 		return err
 	}
+	return writeJSON(path, c)
+}
+
+func writeJSON(path string, value any) error {
 	dir := filepath.Dir(path)
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".settings-*")
+	f, err := os.CreateTemp(dir, ".kuwl-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
 	enc := json.NewEncoder(f)
 	enc.SetIndent("", "  ")
-	err = enc.Encode(c)
+	err = enc.Encode(value)
 	closeErr := f.Close()
 	if err != nil {
 		return err
@@ -82,7 +87,10 @@ func savedLogin() (*credentials, error) {
 	if err != nil || c.Primary == "" {
 		return nil, err
 	}
-	id := c.account(c.Active)
+	return loginCredentials(c.account(c.Active))
+}
+
+func loginCredentials(id string) (*credentials, error) {
 	pass, err := savedPassword(id)
 	if err != nil {
 		return nil, err
@@ -155,6 +163,9 @@ func update(action, slot, id, pass string) error {
 }
 
 func manage(args []string) error {
+	if len(args) > 0 && args[0] == "usage" {
+		return showUsage(args[1:])
+	}
 	switch strings.Join(args, " ") {
 	case "setup":
 		if imported, err := importLegacy(); imported || err != nil {
@@ -170,6 +181,11 @@ func manage(args []string) error {
 		}
 		fmt.Println("Saved. Run kuwl enable for background login, kuwl watch for this terminal, or kuwl backup to add another account.")
 		return nil
+	case "verify-legacy-migration":
+		if runtime.GOOS != "windows" {
+			return errors.New("legacy Windows migration is only available on Windows")
+		}
+		return verifyLegacyMigration()
 	case "update":
 		return updateExecutable()
 	case "config --path":
@@ -187,7 +203,7 @@ func manage(args []string) error {
 		if err := update("switch", args[1], "", ""); err != nil {
 			return err
 		}
-		fmt.Println("Using", args[1], "for the next sign-in.")
+		fmt.Println("Default account set to", args[1]+". The daily usage limit still applies.")
 		return nil
 	case "enable", "disable":
 		return userService(args[0] == "enable")

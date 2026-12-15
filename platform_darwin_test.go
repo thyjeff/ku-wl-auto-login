@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/xml"
 	"reflect"
 	"strings"
 	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestParseHardwarePorts(t *testing.T) {
@@ -79,8 +83,8 @@ func TestParseSystemProfilerAirPort(t *testing.T) {
   }]
 }`)
 	connected, definitive, redacted, err := parseSystemProfilerAirPort(onTarget, "KU-WL")
-	if err != nil || !connected || !definitive || redacted {
-		t.Fatalf("unexpected result: connected=%v definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
+	if err != nil || connected != "en0" || !definitive || redacted {
+		t.Fatalf("unexpected result: device=%q definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
 	}
 
 	onOther := []byte(`{
@@ -93,8 +97,8 @@ func TestParseSystemProfilerAirPort(t *testing.T) {
   }]
 }`)
 	connected, definitive, redacted, err = parseSystemProfilerAirPort(onOther, "KU-WL")
-	if err != nil || connected || !definitive || redacted {
-		t.Fatalf("unexpected other SSID result: connected=%v definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
+	if err != nil || connected != "" || !definitive || redacted {
+		t.Fatalf("unexpected other SSID result: device=%q definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
 	}
 
 	disconnected := []byte(`{
@@ -106,8 +110,8 @@ func TestParseSystemProfilerAirPort(t *testing.T) {
   }]
 }`)
 	connected, definitive, redacted, err = parseSystemProfilerAirPort(disconnected, "KU-WL")
-	if err != nil || connected || !definitive || redacted {
-		t.Fatalf("unexpected disconnected result: connected=%v definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
+	if err != nil || connected != "" || !definitive || redacted {
+		t.Fatalf("unexpected disconnected result: device=%q definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
 	}
 
 	redactedJSON := []byte(`{
@@ -120,8 +124,8 @@ func TestParseSystemProfilerAirPort(t *testing.T) {
   }]
 }`)
 	connected, definitive, redacted, err = parseSystemProfilerAirPort(redactedJSON, "KU-WL")
-	if err != nil || connected || definitive || !redacted {
-		t.Fatalf("expected redacted result: connected=%v definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
+	if err != nil || connected != "" || definitive || !redacted {
+		t.Fatalf("expected redacted result: device=%q definitive=%v redacted=%v err=%v", connected, definitive, redacted, err)
 	}
 }
 
@@ -164,5 +168,22 @@ func TestDarwinHelpers(t *testing.T) {
 	imported, err := importLegacy()
 	if imported || err != nil {
 		t.Fatalf("unexpected importLegacy result: %v, %v", imported, err)
+	}
+}
+
+func TestParseInterfaceTraffic(t *testing.T) {
+	var header unix.IfMsghdr2
+	message := make([]byte, unix.SizeofIfMsghdr2)
+	binary.NativeEndian.PutUint16(message, uint16(len(message)))
+	message[3] = unix.RTM_IFINFO2
+	binary.NativeEndian.PutUint16(message[unsafe.Offsetof(header.Index):], 5)
+	binary.NativeEndian.PutUint64(message[unsafe.Offsetof(header.Data)+unsafe.Offsetof(header.Data.Ibytes):], 1<<35)
+	binary.NativeEndian.PutUint64(message[unsafe.Offsetof(header.Data)+unsafe.Offsetof(header.Data.Obytes):], 1<<33)
+	got, err := parseInterfaceTraffic(message, 5)
+	if err != nil || got != (trafficBytes{1 << 35, 1 << 33}) {
+		t.Fatalf("unexpected interface traffic %+v, error %v", got, err)
+	}
+	if _, err := parseInterfaceTraffic(message[:len(message)-1], 5); err == nil {
+		t.Fatal("accepted a truncated routing message")
 	}
 }

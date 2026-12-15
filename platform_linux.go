@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/mdlayher/wifi"
 )
@@ -15,15 +17,15 @@ func openTerminal() (*os.File, error) { return os.OpenFile("/dev/tty", os.O_RDWR
 
 func openBrowser(address string) error { return exec.Command("xdg-open", address).Run() }
 
-func onKUWL() (bool, error) {
+func kuwlInterface() (string, error) {
 	conn, err := wifi.New()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer conn.Close()
 	interfaces, err := conn.Interfaces()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	var scanErr error
 	for _, iface := range interfaces {
@@ -35,10 +37,10 @@ func onKUWL() (bool, error) {
 			continue
 		}
 		if bss.Status == wifi.BSSStatusAssociated && bss.SSID == ssid {
-			return true, nil
+			return iface.Name, nil
 		}
 	}
-	return false, scanErr
+	return "", scanErr
 }
 
 func userService(enable bool) error {
@@ -116,3 +118,20 @@ func importLegacy() (bool, error) { return false, nil }
 func sameCredentialID(a, b string) bool { return a == b }
 
 func promptOutput(tty *os.File) *os.File { return tty }
+
+func interfaceTraffic(device string) (trafficBytes, error) {
+	stats := filepath.Join("/sys/class/net", device, "statistics")
+	read := func(name string) (uint64, error) {
+		data, err := os.ReadFile(filepath.Join(stats, name))
+		if err != nil {
+			return 0, err
+		}
+		return strconv.ParseUint(strings.TrimSpace(string(data)), 10, 64)
+	}
+	received, err := read("rx_bytes")
+	if err != nil {
+		return trafficBytes{}, err
+	}
+	sent, err := read("tx_bytes")
+	return trafficBytes{received, sent}, err
+}

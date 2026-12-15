@@ -70,12 +70,15 @@ func settingsHandler(host, path string) http.Handler {
 				message = err.Error()
 			}
 		}
+		plan := currentLoginPlan(c)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		page.Execute(w, struct {
 			config
 			Slot, ID, Message, Password, CredentialStore string
+			NextAccount                                  string
+			DailyBackup                                  bool
 			Saved                                        bool
-		}{c, slot, c.account(slot), message, password, credentialStore, r.URL.Query().Get("saved") == "1"})
+		}{c, slot, c.account(slot), message, password, credentialStore, plan.slot, plan.dailyBackup, r.URL.Query().Get("saved") == "1"})
 	})
 }
 

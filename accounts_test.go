@@ -46,7 +46,7 @@ func TestSettings(t *testing.T) {
 	request("POST", path, "https://example.invalid", form, 403)
 	request("POST", path, origin, form, 303)
 	body := request("GET", path, "", nil, 200)
-	if !strings.Contains(body, "Use backup for next sign-in") || strings.Contains(body, "test-secret") {
+	if !strings.Contains(body, "Set backup as default") || strings.Contains(body, "test-secret") {
 		t.Fatal("unexpected settings page")
 	}
 	reveal := url.Values{"action": {"reveal"}}
@@ -109,7 +109,7 @@ func TestPortalDiscovery(t *testing.T) {
 			return reply(r, 200, body), nil
 		})
 		var creds *credentials
-		_, err, _ := step(client, func() (bool, error) { return true, nil }, true, true, &creds)
+		_, err, _ := step(client, func() (bool, error) { return true, nil }, true, true, &creds, nil)
 		if err != nil || !verified {
 			t.Fatalf("portal discovery failed: %v", err)
 		}

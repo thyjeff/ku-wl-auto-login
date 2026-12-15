@@ -3,6 +3,7 @@ module kuwl-auto-login
 go 1.26.0
 
 require (
+	github.com/gofrs/flock v0.13.0
 	github.com/mdlayher/wifi v0.10.0
 	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/net v0.65.0

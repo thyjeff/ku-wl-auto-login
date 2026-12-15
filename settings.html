@@ -38,7 +38,7 @@ footer{text-align:center;padding:18px}
 <a href="?slot=primary" {{if eq .Slot "primary"}}aria-current="page"{{end}}>Primary<code>{{or .Primary "Not added"}}</code></a>
 <a href="?slot=backup" {{if eq .Slot "backup"}}aria-current="page"{{end}}>Backup<code>{{or .Backup "Not added"}}</code></a>
 </nav>
-{{if .Primary}}<p>Next sign-in will use your <b>{{.Active}}</b> account.</p>{{end}}
+{{if .Primary}}<p>Next sign-in will use your <b>{{.NextAccount}}</b> account.{{if .DailyBackup}} Today’s KU-WL usage reached 7.5 GB.{{end}}</p>{{end}}
 {{if .Message}}<p role="alert">{{.Message}}</p>{{else if .Saved}}<p role="status">Saved. You can close this tab.</p>{{end}}
 {{if and (eq .Slot "backup") (not .Primary)}}<p>Add your primary account first.</p>{{else}}
 <form method="post" action="?slot={{.Slot}}" autocomplete="off">
@@ -58,7 +58,7 @@ footer{text-align:center;padding:18px}
 </form>
 {{end}}
 {{if or (ne .Active .Slot) (eq .Slot "backup")}}<form method="post" action="?slot={{.Slot}}">
-{{if ne .Active .Slot}}<button class="secondary" name="action" value="switch">Use {{.Slot}} for next sign-in</button>{{end}}
+{{if ne .Active .Slot}}<button class="secondary" name="action" value="switch">Set {{.Slot}} as default</button>{{end}}
 {{if eq .Slot "backup"}}<button class="remove" name="action" value="remove">Remove backup</button>{{end}}
 </form>{{end}}{{end}}{{end}}
 </section>

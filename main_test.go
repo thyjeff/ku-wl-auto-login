@@ -58,7 +58,7 @@ func TestLoginFlow(t *testing.T) {
 		return res, nil
 	})
 	creds := &credentials{user: "student", password: "test+password&123"}
-	message, err, _ := step(client, func() (bool, error) { return true, nil }, false, true, &creds)
+	message, err, _ := step(client, func() (bool, error) { return true, nil }, false, true, &creds, nil)
 	if err != nil || message != "Signed in on KU-WL." || len(got) != 6 {
 		t.Fatalf("unexpected result: %q, %v (%v)", message, err, got)
 	}
@@ -110,11 +110,11 @@ func TestNoNetworkRequestsOffKUWL(t *testing.T) {
 		return nil, nil
 	})
 	var creds *credentials
-	if _, err, _ := step(client, func() (bool, error) { return false, nil }, false, true, &creds); err == nil {
+	if _, err, _ := step(client, func() (bool, error) { return false, nil }, false, true, &creds, nil); err == nil {
 		t.Fatal("reported success off KU-WL")
 	}
 	base, _ := url.Parse(testPortal + "/login")
-	if err := signIn(client, func() (bool, error) { return false, nil }, base, make(url.Values), &credentials{}); err == nil {
+	if _, err := signIn(client, func() (bool, error) { return false, nil }, base, make(url.Values), &credentials{}); err == nil {
 		t.Fatal("did not catch Wi-Fi disconnect before submitting the form")
 	}
 }
@@ -125,7 +125,7 @@ func TestLoginRequiresVerifiedInternet(t *testing.T) {
 		return reply(r, 200, "login form again"), nil
 	})
 	target, _ := url.Parse(testPortal + "/fgtauth")
-	if err := signIn(client, func() (bool, error) { return true, nil }, target, make(url.Values), &credentials{}); err == nil {
+	if _, err := signIn(client, func() (bool, error) { return true, nil }, target, make(url.Values), &credentials{}); err == nil {
 		t.Fatal("accepted form response as proof of login")
 	}
 }

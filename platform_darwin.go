@@ -3,15 +3,21 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
+
+	"golang.org/x/net/route"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -33,13 +39,13 @@ func sameCredentialID(a, b string) bool { return a == b }
 
 func importLegacy() (bool, error) { return false, nil }
 
-func onKUWL() (bool, error) {
+func kuwlInterface() (string, error) {
 	ifaces, err := wifiInterfaces()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if len(ifaces) == 0 {
-		return false, nil
+		return "", nil
 	}
 
 	var needProfiler bool
@@ -62,7 +68,7 @@ func onKUWL() (bool, error) {
 		}
 		if gotSSID != "" && (!linkKnown || linkActive) {
 			if gotSSID == ssid {
-				return true, nil
+				return iface, nil
 			}
 			continue
 		}
@@ -76,35 +82,35 @@ func onKUWL() (bool, error) {
 		out, err := runCommandTimeout(10*time.Second, "/usr/sbin/system_profiler", "SPAirPortDataType", "-detailLevel", "basic", "-json")
 		if err != nil {
 			if redacted {
-				return false, errRedactedSSID
+				return "", errRedactedSSID
 			}
 			if queryErr != nil {
-				return false, queryErr
+				return "", queryErr
 			}
-			return false, err
+			return "", err
 		}
-		connected, sawDefinitive, profRedacted, parseErr := parseSystemProfilerAirPort([]byte(out), ssid)
+		device, sawDefinitive, profRedacted, parseErr := parseSystemProfilerAirPort([]byte(out), ssid)
 		if parseErr != nil {
 			if redacted {
-				return false, errRedactedSSID
+				return "", errRedactedSSID
 			}
-			return false, parseErr
+			return "", parseErr
 		}
-		if connected {
-			return true, nil
+		if device != "" {
+			return device, nil
 		}
 		if profRedacted || (redacted && !sawDefinitive) {
-			return false, errRedactedSSID
+			return "", errRedactedSSID
 		}
 		if sawDefinitive {
-			return false, nil
+			return "", nil
 		}
 	}
 
 	if redacted {
-		return false, errRedactedSSID
+		return "", errRedactedSSID
 	}
-	return false, queryErr
+	return "", queryErr
 }
 
 func runCommandTimeout(timeout time.Duration, name string, args ...string) (string, error) {
@@ -186,10 +192,10 @@ type airPortReport struct {
 	} `json:"SPAirPortDataType"`
 }
 
-func parseSystemProfilerAirPort(data []byte, targetSSID string) (connectedToTarget bool, sawDefinitive bool, redacted bool, err error) {
+func parseSystemProfilerAirPort(data []byte, targetSSID string) (device string, sawDefinitive bool, redacted bool, err error) {
 	var report airPortReport
 	if err := json.Unmarshal(data, &report); err != nil {
-		return false, false, false, err
+		return "", false, false, err
 	}
 	for _, entry := range report.Data {
 		for _, iface := range entry.Interfaces {
@@ -200,8 +206,8 @@ func parseSystemProfilerAirPort(data []byte, targetSSID string) (connectedToTarg
 					continue
 				}
 				if name != "" && (iface.Status == "" || iface.Status == "spairport_status_connected") {
-					if name == targetSSID {
-						return true, true, false, nil
+					if name == targetSSID && iface.Name != "" {
+						return iface.Name, true, false, nil
 					}
 					sawDefinitive = true
 					continue
@@ -216,7 +222,7 @@ func parseSystemProfilerAirPort(data []byte, targetSSID string) (connectedToTarg
 			}
 		}
 	}
-	return false, sawDefinitive, redacted, nil
+	return "", sawDefinitive, redacted, nil
 }
 
 func userService(enable bool) error {
@@ -375,4 +381,42 @@ func writePrivateFile(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+func interfaceTraffic(device string) (trafficBytes, error) {
+	iface, err := net.InterfaceByName(device)
+	if err != nil {
+		return trafficBytes{}, err
+	}
+	data, err := route.FetchRIB(unix.AF_UNSPEC, route.RIBType(unix.NET_RT_IFLIST2), iface.Index)
+	if err != nil {
+		return trafficBytes{}, err
+	}
+	return parseInterfaceTraffic(data, iface.Index)
+}
+
+func parseInterfaceTraffic(data []byte, index int) (trafficBytes, error) {
+	// Darwin provides a native-endian routing message containing 64-bit counters.
+	var header unix.IfMsghdr2
+	const (
+		indexOffset = unsafe.Offsetof(header.Index)
+		inOffset    = unsafe.Offsetof(header.Data) + unsafe.Offsetof(header.Data.Ibytes)
+		outOffset   = unsafe.Offsetof(header.Data) + unsafe.Offsetof(header.Data.Obytes)
+	)
+	for len(data) >= 4 {
+		size := int(binary.NativeEndian.Uint16(data[:2]))
+		if size < 4 || size > len(data) {
+			break
+		}
+		message := data[:size]
+		if data[3] == unix.RTM_IFINFO2 && size >= unix.SizeofIfMsghdr2 &&
+			int(binary.NativeEndian.Uint16(message[indexOffset:])) == index {
+			return trafficBytes{
+				binary.NativeEndian.Uint64(message[inOffset:]),
+				binary.NativeEndian.Uint64(message[outOffset:]),
+			}, nil
+		}
+		data = data[size:]
+	}
+	return trafficBytes{}, errors.New("Wi-Fi adapter counters are unavailable")
 }

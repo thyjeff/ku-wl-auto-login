@@ -231,38 +231,82 @@ func prompt() (*credentials, error) {
 	return &credentials{strings.TrimSpace(name), string(password), false}, nil
 }
 
-func signIn(client *http.Client, checkWiFi func() (bool, error), target *url.URL, fields url.Values, creds *credentials) error {
+func signIn(client *http.Client, checkWiFi func() (bool, error), target *url.URL, fields url.Values, creds *credentials) (*url.URL, error) {
 	if !trusted(target) {
-		return errors.New("refusing to send credentials outside the trusted HTTPS portal")
+		return nil, errors.New("refusing to send credentials outside the trusted HTTPS portal")
 	}
 	if ok, err := checkWiFi(); err != nil || !ok {
-		return errors.New("KU-WL disconnected before login")
+		return nil, errors.New("KU-WL disconnected before login")
 	}
 	fields.Set("username", creds.user)
 	fields.Set("password", creds.password)
 	r, err := client.PostForm(target.String(), fields)
 	if err != nil {
-		return errors.New("could not submit the login over verified HTTPS")
+		return nil, errors.New("could not submit the login over verified HTTPS")
 	}
-	r.Body.Close()
+	defer r.Body.Close()
 	if r.StatusCode < 200 || (r.StatusCode >= 300 && !redirect(r.StatusCode)) {
-		return fmt.Errorf("the portal rejected the request (HTTP %d)", r.StatusCode)
+		return nil, fmt.Errorf("the portal rejected the request (HTTP %d)", r.StatusCode)
 	}
+	logout := responseLogoutURL(target, r)
 	if !online(client) {
-		return errors.New("internet access could not be verified after login; check your account in a browser")
+		return nil, errors.New("internet access could not be verified after login. Check your account in a browser")
 	}
-	return nil
+	return logout, nil
 }
 
-func step(client *http.Client, checkWiFi func() (bool, error), status, interactive bool, creds **credentials) (message string, err error, stop bool) {
+func step(client *http.Client, checkWiFi func() (bool, error), status, interactive bool, creds **credentials, session *watchSession) (message string, err error, stop bool) {
 	if ok, err := checkWiFi(); err != nil {
 		return "", fmt.Errorf("could not read Wi-Fi connection: %w", err), false
 	} else if !ok {
-		return "", errors.New("not connected to KU-WL; join it in your Wi-Fi settings"), false
+		if session != nil {
+			session.account, session.logout, session.dailyBackup = "", nil, false
+		}
+		return "", errors.New("not connected to KU-WL. Join it in your Wi-Fi settings"), false
 	}
-	if online(client) {
+	isOnline := online(client)
+	if isOnline && (status || session == nil) {
 		return "Already online on KU-WL.", nil, false
 	}
+
+	var plan loginPlan
+	if !status && (session != nil || *creds == nil) {
+		c, err := loadConfig()
+		if err != nil {
+			return "", err, false
+		}
+		plan = currentLoginPlan(c)
+	}
+
+	if session.backupFailed(plan) && !isOnline {
+		return "", errors.New("automatic backup sign-in failed today. Check the backup password and restart the watcher to retry"), false
+	}
+
+	if isOnline {
+		if !session.needsSwitch(plan) {
+			return "Already online on KU-WL.", nil, false
+		}
+		if session.logout == nil {
+			return fmt.Sprintf("The %s account is selected. Waiting for the current Seraph session to end before switching.", plan.slot), nil, false
+		}
+		next, err := loginCredentials(plan.account)
+		if err != nil {
+			return "", err, false
+		}
+		logout := session.logout
+		session.logout = nil // One logout attempt per verified session token.
+		if err := endPortalSession(client, checkWiFi, logout); err != nil {
+			return "", err, false
+		}
+		if online(client) {
+			return "Seraph logout was requested. Waiting for the portal before switching accounts.", nil, false
+		}
+		*creds = next
+	}
+	if session != nil {
+		session.account, session.logout, session.dailyBackup = "", nil, false
+	}
+
 	portal := discover(client)
 	target, fields, err := fetchLogin(client, portal)
 	if err != nil {
@@ -271,10 +315,10 @@ func step(client *http.Client, checkWiFi func() (bool, error), status, interacti
 	if status {
 		return "Connected to KU-WL. Verified the Seraph login form.", nil, false
 	}
-	if *creds == nil {
-		*creds, err = savedLogin()
+	if *creds == nil && plan.account != "" {
+		*creds, err = loginCredentials(plan.account)
 		if err != nil {
-			return "", err, true
+			return "", err, !plan.dailyBackup
 		}
 	}
 	if *creds == nil {
@@ -292,11 +336,30 @@ func step(client *http.Client, checkWiFi func() (bool, error), status, interacti
 			return "", err, false
 		}
 	}
-	if err := signIn(client, checkWiFi, target, fields, *creds); err != nil {
+	logout, err := signIn(client, checkWiFi, target, fields, *creds)
+	if err != nil {
+		if session != nil && plan.dailyBackup {
+			session.failedBackupDay, session.failedBackupID = plan.day, plan.account
+			return "", fmt.Errorf("automatic backup sign-in failed: %w", err), false
+		}
 		// Stop rather than repeatedly submitting invalid credentials.
 		return "", err, true
 	}
+	if session != nil {
+		session.account, session.logout, session.dailyBackup = (*creds).user, logout, plan.dailyBackup
+	}
+	if plan.dailyBackup {
+		return "Signed in on KU-WL with the backup account for today.", nil, false
+	}
+	if plan.slot == "primary" {
+		return "Signed in on KU-WL with the primary account.", nil, false
+	}
 	return "Signed in on KU-WL.", nil, false
+}
+
+func onKUWL() (bool, error) {
+	device, err := kuwlInterface()
+	return device != "", err
 }
 
 func run() int {
@@ -304,7 +367,7 @@ func run() int {
 	status := flag.Bool("status", false, "check Wi-Fi and captive portal without submitting credentials")
 	nonInteractive := flag.Bool("non-interactive", false, "require saved credentials")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, `Usage: kuwl [setup | config [--path] | backup | switch primary|backup | login | status | watch | enable | disable | update]
+		fmt.Fprintln(os.Stderr, `Usage: kuwl [setup | config [--path] | backup | switch primary|backup | login | status | watch | enable | disable | update | usage [YYYY-MM-DD]]
   setup     Save your primary Seraph account
   config    Open local account settings (--path prints the config file)
   backup    Open the backup account page
@@ -315,6 +378,7 @@ func run() int {
   enable    Start watching at desktop login
   disable   Stop and remove background login
   update    Install the latest verified release
+  usage     Show KU-WL data measured on this device
 Legacy --status and --watch flags are supported.`)
 	}
 	flag.Parse()
@@ -337,11 +401,16 @@ Legacy --status and --watch flags are supported.`)
 		flag.Usage()
 		return 2
 	}
+	var session *watchSession
+	if *watch {
+		go trackUsage()
+		session = &watchSession{}
+	}
 	var creds *credentials
 	var previous string
 	for {
 		client := newClient()
-		message, err, stop := step(client, onKUWL, *status, !*nonInteractive, &creds)
+		message, err, stop := step(client, onKUWL, *status, !*nonInteractive, &creds, session)
 		client.CloseIdleConnections()
 		if err != nil {
 			message = err.Error()

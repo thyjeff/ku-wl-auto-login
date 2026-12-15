@@ -28,7 +28,7 @@ Run in PowerShell.
 & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content))
 ```
 
-The installer adds `kuwl.exe` to your user PATH. If setup detects an existing PowerShell installation, it imports the primary and backup accounts into Windows Credential Manager. See [Migrating from the Windows PowerShell script](#migrating-from-the-windows-powershell-script).
+The installer adds `kuwl.exe` to your user PATH. If you already use the old PowerShell script or Windows says `kuwl` is unrecognized, see [Migrating from the Windows PowerShell script](#migrating-from-the-windows-powershell-script).
 
 ## Use
 
@@ -42,15 +42,28 @@ The installer adds `kuwl.exe` to your user PATH. If setup detects an existing Po
 | `kuwl config` | Open account settings in your browser |
 | `kuwl config --path` | Show where account IDs and the selected account are saved |
 | `kuwl backup` | Open the backup tab to add, update, select, or remove an account |
-| `kuwl switch backup` / `kuwl switch primary` | Choose the account for the next sign-in |
+| `kuwl switch backup` / `kuwl switch primary` | Choose the default account |
 | `kuwl status` | Check Wi-Fi and the captive portal without sending credentials |
 | `kuwl login` / `kuwl watch` | Sign in once or watch in the foreground |
 | `kuwl enable` / `kuwl disable` | Start or remove background login |
 | `kuwl update` | Verify and install the latest executable |
+| `kuwl usage [YYYY-MM-DD]` | Show measured downloads, uploads, and total for today or a past date |
 
 Use **Show saved password** in the primary or backup tab to reveal that account’s password. The settings page is accessible only on your computer and closes after ten minutes or when you press **Ctrl+C**. Passwords are saved in the desktop Secret Service keyring on Linux, the login Keychain on macOS, and Windows Credential Manager on Windows. Without saved credentials, `kuwl watch` can prompt for a password and keep it in memory.
 
-The app checks for KU-WL before submitting credentials and verifies HTTPS for `seraph.karunya.edu:1003`. Account selection is manual. If Windows blocks reading the Wi-Fi name, check **Settings → Privacy & security → Location** for desktop app access.
+The app checks for KU-WL before submitting credentials and verifies HTTPS for `seraph.karunya.edu:1003`. If Windows blocks reading the Wi-Fi name, check **Settings → Privacy & security → Location** for desktop app access.
+
+## Daily data usage
+
+Run `kuwl usage` for today's download, upload, and total. Run `kuwl usage 2026-12-15` to look up a specific date.
+
+The watcher samples your connected KU-WL Wi-Fi adapter while `kuwl watch` or background login is running. It saves daily totals on this device and starts a new day at local midnight. Traffic between samples that straddle midnight is split by elapsed time. Totals are estimates and exclude traffic from before tracking started and during gaps in tracking. Seraph's quota applies to your account and can include usage from other devices.
+
+### Automatic backup at 7.5 GB
+
+Add an account you are authorized to use with `kuwl backup`. When the watcher measures **7.5 GB** of downloads and uploads combined on this device in one local calendar day, it selects the backup for that day. The default account takes over after midnight. If you manually set the backup as the default, that preference stays in effect.
+
+The watcher can end an active session and sign in again when it has a verified logout link from that session. If you signed in elsewhere, restarted the watcher, or Seraph did not provide a logout link, it uses the selected account the next time the portal asks you to sign in. A failed automatic backup sign-in is tried once per watcher run per day. After correcting the backup password, restart the watcher to retry.
 
 ## Update an existing install
 
@@ -66,11 +79,15 @@ If your copy predates `kuwl update`, rerun the installer for your platform once.
 
 ### Migrating from the Windows PowerShell script
 
-1. Run the Windows installer above in PowerShell as the same Windows user. On the first setup, it imports your primary and backup credentials.
-2. Check the accounts with `kuwl config`. Run the old script’s `-Uninstall` command from an administrator PowerShell prompt to remove its scheduled tasks. You can also disable the tasks **KU-WL-AutoLogin** and **KU-WL-AutoLogin-WiFiEvent** in Task Scheduler.
-3. Run `kuwl enable` in your normal Windows user session. The old `.env` stays in `%USERPROFILE%\.ku-wl-autologin` for rollback and contains plaintext passwords. You can remove it after verifying the import.
+Open **Command Prompt as administrator** under the Windows account that installed the old version. Paste this once while you have internet access.
 
-The original PowerShell script remains available for legacy installs. Its `-Update` command updates that script. The standalone app uses `kuwl update`.
+```bat
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content)) -MigrateLegacy" && set "PATH=%LOCALAPPDATA%\KUWL\bin;%PATH%"
+```
+
+The installer verifies the new executable, then imports and checks your old accounts in Windows Credential Manager before deleting the legacy credential file, known script files, and scheduled tasks. If background login was enabled, the new task takes over. If the saved accounts conflict or the download fails, the old files stay in place.
+
+Once migration finishes, run `kuwl config` to check your accounts. Use `kuwl update` for later standalone releases.
 
 ## Build from source
 

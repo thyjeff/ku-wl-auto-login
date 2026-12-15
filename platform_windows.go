@@ -48,7 +48,7 @@ type wlanConnection struct {
 	SSID        [32]byte
 }
 
-func onKUWL() (bool, error) {
+func kuwlInterface() (string, error) {
 	const (
 		interfaceConnected = 1
 		currentConnection  = 7
@@ -57,15 +57,15 @@ func onKUWL() (bool, error) {
 	var handle windows.Handle
 	if code, _, _ := wlanOpen.Call(2, 0, uintptr(unsafe.Pointer(&version)), uintptr(unsafe.Pointer(&handle))); code != 0 {
 		if code == uintptr(windows.ERROR_SERVICE_NOT_ACTIVE) {
-			return false, nil
+			return "", nil
 		}
-		return false, syscall.Errno(code)
+		return "", syscall.Errno(code)
 	}
 	defer wlanClose.Call(uintptr(handle), 0)
 
 	var interfaces *wlanInterfaces
 	if code, _, _ := wlanEnum.Call(uintptr(handle), 0, uintptr(unsafe.Pointer(&interfaces))); code != 0 {
-		return false, syscall.Errno(code)
+		return "", syscall.Errno(code)
 	}
 	defer wlanFree.Call(uintptr(unsafe.Pointer(interfaces)))
 	var queryErr error
@@ -89,10 +89,10 @@ func onKUWL() (bool, error) {
 			connection.SSIDLength == uint32(len(ssid)) && string(connection.SSID[:len(ssid)]) == ssid
 		wlanFree.Call(uintptr(unsafe.Pointer(connection)))
 		if connected {
-			return true, nil
+			return iface.ID.String(), nil
 		}
 	}
-	return false, queryErr
+	return "", queryErr
 }
 
 func openTerminal() (*os.File, error) {
@@ -114,30 +114,12 @@ func importLegacy() (bool, error) {
 	if err != nil || c.Primary != "" {
 		return false, err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
+	primary, backup, found, err := readLegacyAccounts()
+	if err != nil || !found {
 		return false, err
 	}
-	data, err := os.ReadFile(filepath.Join(home, ".ku-wl-autologin", ".env"))
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	values := make(map[string]string)
-	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if ok && !strings.HasPrefix(key, "#") {
-			values[strings.ToUpper(strings.TrimSpace(key))] = strings.TrimSpace(value)
-		}
-	}
-	c.Primary = values["SERAPH_ID"]
-	c.Backup = values["BACKUP_SERAPH_ID"]
-	primaryPassword, backupPassword := values["PASSWORD"], values["BACKUP_PASSWORD"]
-	if c.Primary == "" || primaryPassword == "" || (c.Backup == "") != (backupPassword == "") || sameCredentialID(c.Primary, c.Backup) {
-		return false, errors.New("the old Windows settings file is missing an account ID or password, or contains duplicate IDs")
-	}
+	c.Primary, c.Backup = primary.user, backup.user
+	primaryPassword, backupPassword := primary.password, backup.password
 	if err := keyring.Set(service, c.Primary, primaryPassword); err != nil {
 		return false, errors.New("could not import the primary password into Windows Credential Manager")
 	}
@@ -229,3 +211,23 @@ Write-Output 'KU-WL background login disabled.'
 }
 
 func promptOutput(*os.File) *os.File { return os.Stderr }
+
+func interfaceTraffic(device string) (trafficBytes, error) {
+	guid, err := windows.GUIDFromString(device)
+	if err != nil {
+		return trafficBytes{}, err
+	}
+	var table *windows.MibIfTable2
+	if err := windows.GetIfTable2Ex(windows.MibIfTableNormal, &table); err != nil {
+		return trafficBytes{}, err
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+	rows := unsafe.Slice(&table.Table[0], table.NumEntries)
+	for i := range rows {
+		row := &rows[i]
+		if row.InterfaceGuid == guid {
+			return trafficBytes{row.InOctets, row.OutOctets}, nil
+		}
+	}
+	return trafficBytes{}, errors.New("Wi-Fi adapter counters are unavailable")
+}
