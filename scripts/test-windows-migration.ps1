@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)][string]$Assets)
 $ErrorActionPreference = 'Stop'
 $Assets = (Resolve-Path -LiteralPath $Assets).Path
-$installer = Join-Path $Assets 'install-windows.ps1'
+$installerPath = Join-Path $Assets 'install-windows.ps1'
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
 $originalProfile = $env:USERPROFILE
 $originalAppData = $env:APPDATA
@@ -22,6 +22,9 @@ $migrationFixture = @{ Removed = $false; InvalidManifest = $false }
 function Invoke-WebRequest {
     param([switch]$UseBasicParsing, [string]$Uri, [string]$OutFile, [int]$TimeoutSec)
     $name = [IO.Path]::GetFileName($Uri)
+    if (-not $OutFile -and $name -eq 'install-windows.ps1') {
+        return [pscustomobject]@{ Content = [IO.File]::ReadAllBytes($installerPath) }
+    }
     if ($migrationFixture.InvalidManifest -and $name -eq 'SHA256SUMS-windows') {
         Set-Content -LiteralPath $OutFile -Value 'invalid checksum'
     } else {
@@ -58,7 +61,7 @@ try {
 
     $migrationFixture.InvalidManifest = $true
     try {
-        & $installer -MigrateLegacy
+        & $installerPath -MigrateLegacy
         throw 'The migration accepted an invalid checksum.'
     } catch {
         if ($_.Exception.Message -notlike 'Checksum verification failed*') { throw }
@@ -68,7 +71,10 @@ try {
     }
 
     $migrationFixture.InvalidManifest = $false
-    & $installer -MigrateLegacy
+    $readme = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../README.md') -Raw
+    $migration = [regex]::Match($readme, '(?s)### Migrating from the Windows PowerShell script.*?```powershell\s*([^`]+)```')
+    if (-not $migration.Success) { throw 'Missing PowerShell migration block in README.' }
+    & ([scriptblock]::Create($migration.Groups[1].Value))
     if (-not $migrationFixture.Removed -or (Test-Path -LiteralPath $envFile) -or (Test-Path -LiteralPath $legacyScript)) {
         throw 'Legacy cleanup did not finish.'
     }
@@ -78,7 +84,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Installed CLI did not run.' }
     $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
     if ($config.primary -ne $primary -or $config.backup -ne $backup) { throw 'Legacy accounts did not transfer.' }
-    & $installer -MigrateLegacy
+    & $installerPath -MigrateLegacy
 } finally {
     & cmdkey.exe "/delete:kuwl-auto-login:$primary" | Out-Null
     & cmdkey.exe "/delete:kuwl-auto-login:$backup" | Out-Null

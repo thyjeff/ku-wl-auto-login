@@ -27,7 +27,9 @@ The Linux and macOS installers place `kuwl` in `~/.local/bin`. If a new terminal
 Run in PowerShell.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content))
+$installer = (Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content
+if ($installer -is [byte[]]) { $installer = [Text.Encoding]::UTF8.GetString($installer) }
+& ([scriptblock]::Create($installer))
 ```
 
 The installer adds `kuwl.exe` to your user PATH. If you already use the old PowerShell script or Windows says `kuwl` is unrecognized, see [Migrating from the Windows PowerShell script](#migrating-from-the-windows-powershell-script).
@@ -91,6 +93,7 @@ Open **Windows PowerShell as administrator** under the Windows account that inst
         [Net.ServicePointManager]::SecurityProtocol = $previousTls -bor [Net.SecurityProtocolType]::Tls12
         $url = 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1'
         $installer = (Invoke-WebRequest -UseBasicParsing -Uri $url).Content
+        if ($installer -is [byte[]]) { $installer = [Text.Encoding]::UTF8.GetString($installer) }
         & ([scriptblock]::Create($installer)) -MigrateLegacy
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $previousTls
@@ -101,7 +104,7 @@ Open **Windows PowerShell as administrator** under the Windows account that inst
 If you opened **Command Prompt** as administrator, use this version instead.
 
 ```bat
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content)) -MigrateLegacy" && set "PATH=%LOCALAPPDATA%\KUWL\bin;%PATH%"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $installer=(Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content; if ($installer -is [byte[]]) { $installer=[Text.Encoding]::UTF8.GetString($installer) }; & ([scriptblock]::Create($installer)) -MigrateLegacy" && set "PATH=%LOCALAPPDATA%\KUWL\bin;%PATH%"
 ```
 
 The installer verifies the new executable, then imports and checks your old accounts in Windows Credential Manager before deleting the legacy credential file, known script files, and scheduled tasks. If background login was enabled, the new task takes over. If the saved accounts conflict or the download fails, the old files stay in place.
