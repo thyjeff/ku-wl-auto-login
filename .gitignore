@@ -5,6 +5,11 @@
 *.log
 logs/
 
+# Local builds
+/dist/
+/kuwl
+__pycache__/
+
 # Windows
 Thumbs.db
 desktop.ini

@@ -1,141 +1,87 @@
-# KU-WL Auto Login 🔐
+# KU-WL Auto Login
 
-![Installs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.counterapi.dev%2Fv1%2Fku-wl-auto-login%2Finstalls&query=%24.count&label=installs&color=brightgreen&style=flat-square)
+Automatically sign in to Karunya’s **KU-WL** Wi-Fi captive portal with your Seraph account. Standalone builds are available for x64 and ARM64 on Linux, macOS, and Windows.
 
-**Tired of logging into Karunya Wi-Fi every single day?** This script does it for you — automatically.
+## Install
 
-When you connect to **KU-WL**, it detects the FortiGate captive portal, fills in your Seraph ID, and logs you in within seconds. No browser needed.
+Run the command for your operating system while you have internet access. The installer verifies the release checksum and opens account setup on a fresh install.
 
-Now includes **8GB Daily Quota Rollover**, **Keepalive Session Tracking**, and **One-Click Account Switching**!
+### Linux
 
----
-
-## ⚡ How to Update (For Existing Users)
-
-If you already have `ku-wl-auto-login` installed on your laptop, update to the latest version with one command:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -Update
+```sh
+installer=$(curl --disable -fsSL --proto '=https' --proto-redir '=https' https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-linux.sh) && sh -c "$installer" && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-*(Or right-click PowerShell -> Run as Administrator and run the install command below).*
+### macOS
 
----
-
-## 🚀 First-Time Install (2 Commands — No Apps Needed)
-
-Open **PowerShell as Administrator** (right-click Start → "Windows PowerShell (Admin)") and paste:
-
-```powershell
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/thyjeff/ku-wl-auto-login/master/ku-wl-auto-login.ps1" -OutFile "$env:USERPROFILE\ku-wl-auto-login.ps1"
-```
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -Install
+```sh
+installer=$(curl --disable -fsSL --proto '=https' --proto-redir '=https' https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-macos.sh) && sh -c "$installer" && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-It asks for your **Seraph ID** and **Password** (and optionally a **Backup ID** for when your 8GB quota runs out) → saves locally → auto-logs in forever.
+The Linux and macOS installers place `kuwl` in `~/.local/bin`. If a new terminal cannot find it, use `~/.local/bin/kuwl` or add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. macOS release binaries use ad hoc signing. If macOS hides the Wi-Fi name, check **System Settings → Privacy & Security → Location Services** and try `kuwl status` again. Automatic sign-in requires a readable KU-WL network name.
 
-**Done! Close the terminal. Connect to KU-WL and it just works.**
+### Windows
 
----
+Run in PowerShell.
 
-## 🔄 8GB Daily Quota Rollover & Multi-Account Features
-
-Karunya Wi-Fi enforces an **8GB daily data allowance** per student account. When your quota is exhausted, FortiGate restricts traffic.
-
-### 1. Set a Backup Account (Automatic Rollover)
 ```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -AddBackup
+& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://github.com/thyjeff/ku-wl-auto-login/releases/latest/download/install-windows.ps1').Content))
 ```
-Enter a friend's or secondary Seraph ID. When your 8GB limit is reached, the background script **automatically switches accounts and restores your internet** without opening any browser!
 
-### 2. Switch Active Account On-Demand
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -SwitchAccount
-```
-Instantly swap between primary and backup accounts or type in a new Seraph ID.
+The installer adds `kuwl.exe` to your user PATH. If setup detects an existing PowerShell installation, it imports the primary and backup accounts into Windows Credential Manager. See [Migrating from the Windows PowerShell script](#migrating-from-the-windows-powershell-script).
 
-### 3. Log Out Active Session
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -Logout
-```
-Cleanly ends your session on the FortiGate firewall (`https://seraph.karunya.edu:1003/logout?...`), freeing the connection.
+## Use
 
-### 4. View Active Keepalive Dashboard
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -Keepalive
-```
-Opens your active FortiGate session dashboard (`https://seraph.karunya.edu:1003/keepalive?...`) in your default browser so you can view session time and data usage.
-
----
-
-## 📋 Full Command Reference
-
-Run any of these in PowerShell:
+1. Run `kuwl setup` if you still need to add your primary account.
+2. Join **KU-WL** in Wi-Fi settings. Run `kuwl status` to check portal detection or `kuwl login` to sign in once.
+3. Run `kuwl enable` to watch for KU-WL in the background now and at your next desktop login. On Linux this uses a systemd user service, on macOS a LaunchAgent, and on Windows a per-user scheduled task. Use `kuwl watch` to keep it in the current terminal. On macOS, background output goes to `~/Library/Logs/kuwl/watch.log`.
 
 | Command | What it does |
-|---|---|
-| `.\ku-wl-auto-login.ps1 -Status` | View current connection, active Seraph ID, backup ID, and keepalive URL |
-| `.\ku-wl-auto-login.ps1 -AddBackup` | Add a backup Seraph ID for automatic 8GB quota failover |
-| `.\ku-wl-auto-login.ps1 -SwitchAccount` | Swap between active & backup accounts or activate a new ID |
-| `.\ku-wl-auto-login.ps1 -Logout` | Cleanly terminate active FortiGate session |
-| `.\ku-wl-auto-login.ps1 -Keepalive` | Open the active keepalive dashboard in browser |
-| `.\ku-wl-auto-login.ps1 -Update` | Pull latest updates and restart background service |
-| `.\ku-wl-auto-login.ps1 -ChangeUser` | Change primary Seraph ID |
-| `.\ku-wl-auto-login.ps1 -ChangePassword` | Change primary password |
-| `.\ku-wl-auto-login.ps1 -Logs` | View recent auto-login logs |
-| `.\ku-wl-auto-login.ps1 -Uninstall` | Remove scheduled tasks and stop background runner |
+| --- | --- |
+| `kuwl setup` | Add or update your primary account |
+| `kuwl config` | Open account settings in your browser |
+| `kuwl config --path` | Show where account IDs and the selected account are saved |
+| `kuwl backup` | Open the backup tab to add, update, select, or remove an account |
+| `kuwl switch backup` / `kuwl switch primary` | Choose the account for the next sign-in |
+| `kuwl status` | Check Wi-Fi and the captive portal without sending credentials |
+| `kuwl login` / `kuwl watch` | Sign in once or watch in the foreground |
+| `kuwl enable` / `kuwl disable` | Start or remove background login |
+| `kuwl update` | Verify and install the latest executable |
 
----
+Use **Show saved password** in the primary or backup tab to reveal that account’s password. The settings page is accessible only on your computer and closes after ten minutes or when you press **Ctrl+C**. Passwords are saved in the desktop Secret Service keyring on Linux, the login Keychain on macOS, and Windows Credential Manager on Windows. Without saved credentials, `kuwl watch` can prompt for a password and keep it in memory.
 
-## 🧠 How It Works
+The app checks for KU-WL before submitting credentials and verifies HTTPS for `seraph.karunya.edu:1003`. Account selection is manual. If Windows blocks reading the Wi-Fi name, check **Settings → Privacy & security → Location** for desktop app access.
 
-1. You connect to **KU-WL** Wi-Fi.
-2. Script probes multiple endpoints (`connectivitycheck.gstatic.com`, `detectportal.firefox.com`, `msftconnecttest.com`) to reliably catch the captive portal redirect.
-3. Automatically posts your Seraph ID and password to `https://seraph.karunya.edu:1003/fgtauth?...`.
-4. Captures the generated session token (`keepalive?...`), saving the keepalive and logout URLs.
-5. Periodically pings the keepalive URL in the background so FortiGate never times out your session.
-6. If the 8GB quota is reached, it detects the restriction and automatically switches to your backup account!
+## Update an existing install
 
----
+Run the following with internet access.
 
-## 🔒 Is My Password Safe?
-
-Your credentials are stored in a **hidden local file on your laptop only**:
-```
-%USERPROFILE%\.ku-wl-autologin\.env
-```
-Never uploaded anywhere. Never sent to any external server except Karunya's official login portal (`https://seraph.karunya.edu:1003`).
-
----
-
-## ❓ FAQ
-
-**Do I need Git, Python, or any external apps?**
-No. It uses pure Windows PowerShell which is pre-installed on every Windows 10/11 laptop.
-
-**How do I update if I already installed it?**
-Just run `-Update`:
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -Update
+```sh
+kuwl update
 ```
 
-**Changed your university password?**
-Run `-ChangePassword`.
+The command downloads the latest release for your platform, verifies its SHA-256 checksum, and replaces the executable. It preserves the JSON settings, saved passwords, and background login registration. Restart your watcher after the update, or sign out and back in to let the background task load the new executable.
 
-**Want to remove it completely?**
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\ku-wl-auto-login.ps1" -Uninstall
-Remove-Item "$env:USERPROFILE\.ku-wl-autologin" -Recurse -Force
-Remove-Item "$env:USERPROFILE\ku-wl-auto-login.ps1" -Force
+If your copy predates `kuwl update`, rerun the installer for your platform once. It skips setup when you already have a config. On Windows, stop the watcher if the installer reports that it cannot replace the executable.
+
+### Migrating from the Windows PowerShell script
+
+1. Run the Windows installer above in PowerShell as the same Windows user. On the first setup, it imports your primary and backup credentials.
+2. Check the accounts with `kuwl config`. Run the old script’s `-Uninstall` command from an administrator PowerShell prompt to remove its scheduled tasks. You can also disable the tasks **KU-WL-AutoLogin** and **KU-WL-AutoLogin-WiFiEvent** in Task Scheduler.
+3. Run `kuwl enable` in your normal Windows user session. The old `.env` stays in `%USERPROFILE%\.ku-wl-autologin` for rollback and contains plaintext passwords. You can remove it after verifying the import.
+
+The original PowerShell script remains available for legacy installs. Its `-Update` command updates that script. The standalone app uses `kuwl update`.
+
+## Build from source
+
+Go 1.26 or later is required for developers. End users can download the executables from [GitHub Releases](https://github.com/thyjeff/ku-wl-auto-login/releases).
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o kuwl .
+go test ./...
 ```
 
----
-
-## Requirements
-
-- Windows 10 or 11 with PowerShell (pre-installed)
-- Run as Administrator once during initial setup
+Push a `v*` tag to build and publish the installers, binaries, and checksums after the Linux, macOS, and Windows CI jobs pass.
 
 ## License
 

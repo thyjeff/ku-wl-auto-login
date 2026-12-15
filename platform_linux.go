@@ -1,0 +1,118 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+
+	"github.com/mdlayher/wifi"
+)
+
+const credentialStore = "desktop keyring"
+
+func openTerminal() (*os.File, error) { return os.OpenFile("/dev/tty", os.O_RDWR, 0) }
+
+func openBrowser(address string) error { return exec.Command("xdg-open", address).Run() }
+
+func onKUWL() (bool, error) {
+	conn, err := wifi.New()
+	if err != nil {
+		return false, err
+	}
+	defer conn.Close()
+	interfaces, err := conn.Interfaces()
+	if err != nil {
+		return false, err
+	}
+	var scanErr error
+	for _, iface := range interfaces {
+		bss, err := conn.BSS(iface)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				scanErr = err
+			}
+			continue
+		}
+		if bss.Status == wifi.BSSStatusAssociated && bss.SSID == ssid {
+			return true, nil
+		}
+	}
+	return false, scanErr
+}
+
+func userService(enable bool) error {
+	const unit = "kuwl.service"
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(root, "systemd", "user", unit)
+	ctl := func(args ...string) error {
+		cmd := exec.Command("systemctl", append([]string{"--user"}, args...)...)
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		return cmd.Run()
+	}
+	const contents = `# Managed by kuwl
+[Unit]
+Description=KU-WL automatic sign-in
+
+[Service]
+ExecStart=%h/.local/bin/kuwl watch
+
+[Install]
+WantedBy=default.target
+`
+	current, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && string(current) != contents {
+		return errors.New("existing kuwl.service is managed separately")
+	}
+	if !enable {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err := ctl("disable", "--now", unit); err != nil {
+			return err
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		return ctl("daemon-reload")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(home, ".local/bin/kuwl")); err != nil {
+		return errors.New("install kuwl in ~/.local/bin first")
+	}
+	cred, err := savedLogin()
+	if err != nil {
+		return err
+	}
+	if cred == nil {
+		return errors.New("run kuwl setup first")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	if len(current) == 0 {
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			return err
+		}
+	}
+	if err := ctl("daemon-reload"); err != nil {
+		return err
+	}
+	return ctl("enable", "--now", unit)
+}
+
+func importLegacy() (bool, error) { return false, nil }
+
+func sameCredentialID(a, b string) bool { return a == b }
+
+func promptOutput(tty *os.File) *os.File { return tty }

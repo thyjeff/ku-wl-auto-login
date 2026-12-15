@@ -1,0 +1,138 @@
+name: KU-WL builds
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+    tags: ['v*', 'linux-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - run: sh -n install-linux.sh
+      - name: Build standalone binaries
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "dist/kuwl-linux-$arch" .
+          done
+          ./dist/kuwl-linux-amd64 --help
+          cp install-linux.sh dist/
+          cd dist
+          sha256sum kuwl-linux-amd64 kuwl-linux-arm64 > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuwl-linux
+          path: dist/
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - name: Check Windows PowerShell compatibility
+        shell: powershell
+        run: |
+          foreach ($script in @('install-windows.ps1', 'ku-wl-auto-login.ps1')) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $script), [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors) { throw ($parseErrors -join "`n") }
+          }
+      - name: Build standalone Windows binaries
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          foreach ($architecture in @('amd64', 'arm64')) {
+            $env:GOARCH = $architecture
+            go build -trimpath -ldflags '-s -w' -o "dist/kuwl-windows-$architecture.exe" .
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ./dist/kuwl-windows-amd64.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item install-windows.ps1 dist/
+          Get-ChildItem dist/kuwl-windows-*.exe | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content -Path dist/SHA256SUMS-windows -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuwl-windows
+          path: dist/
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - run: sh -n install-linux.sh
+      - name: Build macOS executables
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "dist/kuwl-macos-$arch" .
+            codesign --force --sign - "dist/kuwl-macos-$arch"
+            codesign --verify "dist/kuwl-macos-$arch"
+          done
+          ./dist/kuwl-macos-$(go env GOHOSTARCH) --help
+          cp install-linux.sh dist/install-macos.sh
+          cd dist
+          shasum -a 256 kuwl-macos-amd64 kuwl-macos-arm64 > SHA256SUMS-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuwl-macos
+          path: dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/linux-v')
+    needs: [build, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kuwl-linux
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: kuwl-windows
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: kuwl-macos
+          path: dist
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --generate-notes --latest \
+            dist/kuwl-linux-amd64 dist/kuwl-linux-arm64 dist/install-linux.sh dist/SHA256SUMS \
+            dist/kuwl-windows-amd64.exe dist/kuwl-windows-arm64.exe dist/install-windows.ps1 dist/SHA256SUMS-windows \
+            dist/kuwl-macos-amd64 dist/kuwl-macos-arm64 dist/install-macos.sh dist/SHA256SUMS-macos

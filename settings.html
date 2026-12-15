@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KU-WL · Accounts</title>
+<style>
+*{box-sizing:border-box}
+body{background:#e9eff7;color:#142d50;font:16px/1.5 system-ui,sans-serif;margin:0}
+main{max-width:510px;margin:clamp(16px,7vh,80px) auto;padding:0 14px}
+header{background:#173d92;color:white;position:relative;overflow:hidden;border-radius:22px 22px 0 0;padding:28px}
+svg{position:absolute;width:185px;right:-24px;bottom:-12px;color:#80e3da;transform:rotate(-18deg)}
+small,code{font: bold 13px monospace;letter-spacing:.06em}
+h1{font:700 36px/1.15 'Ubuntu',system-ui,sans-serif;letter-spacing:-1.5px;margin:14px 0 0;position:relative}
+section{background:white;border-radius:0 0 22px 22px;padding:24px;box-shadow:0 12px 32px #142d5010}
+nav{display:flex;gap:8px}
+a{flex:1;text-decoration:none;color:inherit;border:2px solid #e9eff7;border-radius:12px;padding:12px;font-weight:650;min-width:0}
+a[aria-current]{border-color:#173d92;background:#f3f7ff}
+a:hover{border-color:#173d92}
+code{display:block;overflow-wrap:anywhere;color:#52647d;font-weight:400;margin-top:4px}
+p,footer{font-size:14px;color:#52647d}
+label{display:block;margin-top:18px;font-size:14px;font-weight:600}
+input,button{display:block;width:100%;font:inherit;border:1px solid #aab9cf;border-radius:9px;padding:12px;margin-top:6px}
+button{cursor:pointer;background:#173d92;color:white;font-weight:650;border:0;margin-top:18px}
+button:hover{filter:brightness(.88)}
+.secondary{background:#e9eff7;color:#173d92}
+.remove{color:#9a2541;background:white;margin-top:4px}
+:focus-visible{outline:3px solid #16877c;outline-offset:3px}
+footer{text-align:center;padding:18px}
+[role=alert]{color:#9a2541}
+[role=status]{color:#12665e}
+.saved-password{overflow-wrap:anywhere;white-space:pre-wrap;font-family:monospace;padding:12px;background:#e9eff7;border-radius:8px}
+.hide-password{display:inline-block;margin-top:8px;padding:6px 10px}
+</style>
+<main>
+<header><svg viewBox="0 0 200 160" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M12 58 Q100 -16 188 58 M39 85 Q100 33 161 85 M66 111 Q100 82 134 111 M100 136v1"/></svg>
+<small>KU-WL / LOCAL SETTINGS</small><h1>Accounts</h1></header>
+<section>
+<nav aria-label="Accounts">
+<a href="?slot=primary" {{if eq .Slot "primary"}}aria-current="page"{{end}}>Primary<code>{{or .Primary "Not added"}}</code></a>
+<a href="?slot=backup" {{if eq .Slot "backup"}}aria-current="page"{{end}}>Backup<code>{{or .Backup "Not added"}}</code></a>
+</nav>
+{{if .Primary}}<p>Next sign-in will use your <b>{{.Active}}</b> account.</p>{{end}}
+{{if .Message}}<p role="alert">{{.Message}}</p>{{else if .Saved}}<p role="status">Saved. You can close this tab.</p>{{end}}
+{{if and (eq .Slot "backup") (not .Primary)}}<p>Add your primary account first.</p>{{else}}
+<form method="post" action="?slot={{.Slot}}" autocomplete="off">
+<label>Seraph ID<input name="id" required value="{{.ID}}" spellcheck="false" autocapitalize="none"></label>
+<label>Seraph password<input name="password" type="password" required autocomplete="off"></label>
+<p>Passwords are saved in {{.CredentialStore}}.</p>
+<button name="action" value="save">{{if .ID}}Update{{else}}Add{{end}} {{.Slot}} account</button>
+</form>
+{{if .ID}}
+{{if .Password}}
+<p>Saved {{.Slot}} password</p>
+<div class="saved-password">{{.Password}}</div>
+<a class="hide-password" href="?slot={{.Slot}}">Hide password</a>
+{{else}}
+<form method="post" action="?slot={{.Slot}}">
+<button class="secondary" name="action" value="reveal">Show saved password</button>
+</form>
+{{end}}
+{{if or (ne .Active .Slot) (eq .Slot "backup")}}<form method="post" action="?slot={{.Slot}}">
+{{if ne .Active .Slot}}<button class="secondary" name="action" value="switch">Use {{.Slot}} for next sign-in</button>{{end}}
+{{if eq .Slot "backup"}}<button class="remove" name="action" value="remove">Remove backup</button>{{end}}
+</form>{{end}}{{end}}{{end}}
+</section>
+<footer>Only available on this computer · 10-minute session</footer>
+</main></html>

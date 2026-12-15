@@ -387,8 +387,8 @@ function Invoke-ChangeUser {
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)
     }
     Save-Credentials -SeraphId $newId -Password $pass `
-                     -BackupId ($creds["BACKUP_SERAPH_ID"] ?? "") `
-                     -BackupPassword ($creds["BACKUP_PASSWORD"] ?? "")
+                     -BackupId ([string]$creds["BACKUP_SERAPH_ID"]) `
+                     -BackupPassword ([string]$creds["BACKUP_PASSWORD"])
     Write-Ok "Seraph ID updated to: $newId"
 }
 
@@ -402,8 +402,8 @@ function Invoke-ChangePassword {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)
     if ([string]::IsNullOrWhiteSpace($pass)) { Write-Err "Cancelled."; return }
     Save-Credentials -SeraphId $creds["SERAPH_ID"] -Password $pass `
-                     -BackupId ($creds["BACKUP_SERAPH_ID"] ?? "") `
-                     -BackupPassword ($creds["BACKUP_PASSWORD"] ?? "")
+                     -BackupId ([string]$creds["BACKUP_SERAPH_ID"]) `
+                     -BackupPassword ([string]$creds["BACKUP_PASSWORD"])
     Write-Ok "Password updated!"
 }
 
@@ -470,7 +470,7 @@ function Invoke-SwitchAccount {
         if ($choice -eq "y" -or $choice -eq "Y") {
             Save-Credentials -SeraphId $creds["BACKUP_SERAPH_ID"] -Password $creds["BACKUP_PASSWORD"] `
                              -BackupId $creds["SERAPH_ID"] -BackupPassword $creds["PASSWORD"] `
-                             -AutoFailover ($creds["AUTO_FAILOVER"] ?? "1")
+                             -AutoFailover $(if ($null -eq $creds["AUTO_FAILOVER"]) { "1" } else { $creds["AUTO_FAILOVER"] })
             Write-Ok "Active account swapped to $backupId! Terminating old session..."
             Invoke-Logout
             Write-Info "Logging in with $backupId..."
@@ -488,8 +488,8 @@ function Invoke-SwitchAccount {
     if ([string]::IsNullOrWhiteSpace($pass)) { Write-Err "Cancelled."; return }
 
     Save-Credentials -SeraphId $newId -Password $pass `
-                     -BackupId ($creds["BACKUP_SERAPH_ID"] ?? "") `
-                     -BackupPassword ($creds["BACKUP_PASSWORD"] ?? "")
+                     -BackupId ([string]$creds["BACKUP_SERAPH_ID"]) `
+                     -BackupPassword ([string]$creds["BACKUP_PASSWORD"])
     Write-Ok "Switched to $newId! Terminating old session and logging in..."
     Invoke-Logout
     Invoke-TestMode
