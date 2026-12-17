@@ -2,7 +2,7 @@
 
 Automatically sign in to Karunya’s **KU-WL** Wi-Fi captive portal with your Seraph account. Standalone builds are available for x64 and ARM64 on Linux, macOS, and Windows.
 
-**Upgrading from the old Windows script?** If Command Prompt does not recognize `kuwl`, start with the [one-time Windows migration command](#migrating-from-the-windows-powershell-script). Use `kuwl update` for later standalone releases. See [v1.1.0](https://github.com/thyjeff/ku-wl-auto-login/releases/tag/v1.1.0) for downloads and release notes.
+**Upgrading from the old Windows script?** If Command Prompt does not recognize `kuwl`, start with the [one-time Windows migration command](#migrating-from-the-windows-powershell-script). Use `kuwl update` for later standalone releases. See [v1.2.0](https://github.com/thyjeff/ku-wl-auto-login/releases/tag/v1.2.0) for downloads and release notes.
 
 ## Install
 
