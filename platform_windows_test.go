@@ -13,6 +13,9 @@ func TestUserServiceEnableTakesOverLegacyTasks(t *testing.T) {
 		"Disable-ScheduledTask -InputObject $task",
 		"Unregister-ScheduledTask -InputObject $task",
 		"Register-ScheduledTask -TaskName $name",
+		"$trigger.Repetition.Interval = 'PT5M'",
+		"-RestartCount 999",
+		"-RestartInterval",
 		"Write-Output 'KU-WL background login enabled.'",
 	} {
 		if !strings.Contains(script, want) {

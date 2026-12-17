@@ -53,6 +53,8 @@ The installer adds `kuwl.exe` to your user PATH. If you already use the old Powe
 | `kuwl update` | Verify and install the latest executable |
 | `kuwl usage [YYYY-MM-DD]` | Show measured downloads, uploads, and total for today or a past date |
 
+Background login is self-healing. A failed sign-in no longer stops the watcher: it retries with a growing delay, and the operating system restarts it if the process stops. On Windows the task also checks every five minutes, so a missed logon trigger (for example after Fast Startup) does not require running `kuwl enable` again. Changing an account with `kuwl config` or `kuwl switch` makes the next check immediate.
+
 ![KU-WL account settings on Windows with the Seraph ID redacted](docs/images/accounts-windows.png)
 
 Use **Show saved password** in the primary or backup tab to reveal that account’s password. The settings page is accessible only on your computer and closes after ten minutes or when you press **Ctrl+C**. Passwords are saved in the desktop Secret Service keyring on Linux, the login Keychain on macOS, and Windows Credential Manager on Windows. Without saved credentials, `kuwl watch` can prompt for a password and keep it in memory.

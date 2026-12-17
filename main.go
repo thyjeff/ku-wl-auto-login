@@ -362,6 +362,40 @@ func onKUWL() (bool, error) {
 	return device != "", err
 }
 
+const (
+	watchInterval    = 20 * time.Second
+	retryMinInterval = time.Minute
+	retryMaxInterval = 30 * time.Minute
+)
+
+// retryDelay keeps a background watcher alive after a failed sign-in. A bad
+// password or an unreachable portal must not permanently disable login; the
+// wait grows so invalid credentials are not submitted every few seconds.
+func retryDelay(previous time.Duration, stop bool) time.Duration {
+	if !stop {
+		return watchInterval
+	}
+	if previous < retryMinInterval {
+		return retryMinInterval
+	}
+	if previous < retryMaxInterval {
+		return previous * 2
+	}
+	return retryMaxInterval
+}
+
+func configStamp() int64 {
+	path, err := configPath()
+	if err != nil {
+		return 0
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return info.ModTime().UnixNano()
+}
+
 func run() int {
 	watch := flag.Bool("watch", false, "stay running and sign in again when needed")
 	status := flag.Bool("status", false, "check Wi-Fi and captive portal without submitting credentials")
@@ -408,7 +442,14 @@ Legacy --status and --watch flags are supported.`)
 	}
 	var creds *credentials
 	var previous string
+	delay := watchInterval
+	lastConfig := configStamp()
 	for {
+		if stamp := configStamp(); stamp != lastConfig {
+			lastConfig = stamp
+			creds = nil
+			delay = watchInterval
+		}
 		client := newClient()
 		message, err, stop := step(client, onKUWL, *status, !*nonInteractive, &creds, session)
 		client.CloseIdleConnections()
@@ -417,7 +458,7 @@ Legacy --status and --watch flags are supported.`)
 			if message != previous {
 				fmt.Fprintln(os.Stderr, message)
 			}
-			if !*watch || stop {
+			if !*watch {
 				return 1
 			}
 		} else {
@@ -433,7 +474,8 @@ Legacy --status and --watch flags are supported.`)
 			creds = nil
 		}
 		previous = message
-		time.Sleep(20 * time.Second)
+		delay = retryDelay(delay, stop)
+		time.Sleep(delay)
 	}
 }
 

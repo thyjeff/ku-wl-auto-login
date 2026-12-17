@@ -206,8 +206,11 @@ foreach ($task in $legacy) {
 if ($existing -and $existing.State -eq 'Running') { Stop-ScheduledTask -InputObject $existing }
 $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + $env:KUWL_TASK_COMMAND)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $sid
+# Re-check every five minutes so a missed logon trigger (fast startup, a
+# sign-out, or a watcher that stopped) restores background login on its own.
+$trigger.Repetition.Interval = 'PT5M'
 $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
+$settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $name -TaskPath '\'
 Write-Output 'KU-WL background login enabled.'

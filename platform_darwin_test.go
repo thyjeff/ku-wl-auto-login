@@ -149,8 +149,14 @@ func TestRenderLaunchAgentPlist(t *testing.T) {
 			t.Fatalf("plist missing %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "KeepAlive") {
-		t.Fatal("plist should not set KeepAlive")
+	for _, want := range []string{
+		"<key>KeepAlive</key>",
+		"<key>SuccessfulExit</key>",
+		"<false/>",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("plist missing %q:\n%s", want, text)
+		}
 	}
 	var doc any
 	if err := xml.Unmarshal(data, &doc); err != nil {

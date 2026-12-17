@@ -130,6 +130,23 @@ func TestLoginRequiresVerifiedInternet(t *testing.T) {
 	}
 }
 
+func TestWatchRetriesAfterFatalError(t *testing.T) {
+	delay := watchInterval
+	delay = retryDelay(delay, true)
+	if delay != retryMinInterval {
+		t.Fatalf("first retry after a fatal error was %v, want %v", delay, retryMinInterval)
+	}
+	for range 20 {
+		delay = retryDelay(delay, true)
+	}
+	if delay != retryMaxInterval {
+		t.Fatalf("retry interval grew to %v, want %v", delay, retryMaxInterval)
+	}
+	if got := retryDelay(delay, false); got != watchInterval {
+		t.Fatalf("successful check kept a %v delay, want %v", got, watchInterval)
+	}
+}
+
 func TestClientRejectsUntrustedCertificate(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("request reached a server with an untrusted certificate")

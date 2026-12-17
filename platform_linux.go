@@ -62,6 +62,8 @@ Description=KU-WL automatic sign-in
 
 [Service]
 ExecStart=%h/.local/bin/kuwl watch
+Restart=always
+RestartSec=20s
 
 [Install]
 WantedBy=default.target
@@ -70,7 +72,7 @@ WantedBy=default.target
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err == nil && string(current) != contents {
+	if err == nil && !strings.HasPrefix(string(current), "# Managed by kuwl\n") {
 		return errors.New("existing kuwl.service is managed separately")
 	}
 	if !enable {
@@ -102,7 +104,7 @@ WantedBy=default.target
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	if len(current) == 0 {
+	if string(current) != contents {
 		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
 			return err
 		}

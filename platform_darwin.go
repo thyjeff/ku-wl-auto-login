@@ -324,8 +324,8 @@ func xmlEscape(s string) (string, error) {
 	return buf.String(), nil
 }
 
-// KeepAlive is omitted so launchd does not respawn kuwl after main intentionally
-// stops on invalid credentials or missing Keychain entries.
+// KeepAlive restarts the watcher after a crash or a killed process. A clean
+// exit still stops it, so kuwl disable can remove the LaunchAgent for good.
 func renderLaunchAgentPlist(binPath, logPath string) ([]byte, error) {
 	escBin, err := xmlEscape(binPath)
 	if err != nil {
@@ -350,6 +350,11 @@ func renderLaunchAgentPlist(binPath, logPath string) ([]byte, error) {
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
 	<key>ProcessType</key>
 	<string>Background</string>
 	<key>StandardOutPath</key>
